@@ -1,0 +1,61 @@
+# Litmiq security scan for GitLab CI/CD
+# https://github.com/litmiq/gitlab-ci-litmiq
+#
+# Grades the MCP server or AI agent code in a repository and reports findings to merge requests.
+# The scanner is downloaded from a fixed release and checked against the checksums below before it runs.
+# Your code stays on your runner.
+spec:
+  inputs:
+    stage:
+      default: test
+      description: Pipeline stage for the scan job
+    path:
+      default: "."
+      description: Folder to scan, relative to the repository root
+    threshold:
+      type: number
+      default: 70
+      description: Lowest passing score, 0 to 100
+    allow-critical:
+      type: boolean
+      default: false
+      description: Pass even when there are critical findings
+    allow-failure:
+      type: boolean
+      default: false
+      description: Show a failed scan as a warning instead of failing the pipeline
+---
+litmiq-security-scan:
+  image: python:3.12-alpine
+  stage: $[[ inputs.stage ]]
+  allow_failure: $[[ inputs.allow-failure ]]
+  variables:
+    LITMIQ_PATH: "$[[ inputs.path ]]"
+    LITMIQ_THRESHOLD: "$[[ inputs.threshold ]]"
+    LITMIQ_ALLOW_CRITICAL: "$[[ inputs.allow-critical ]]"
+    LITMIQ_SOURCE: https://raw.githubusercontent.com/litmiq/mcp-security-scanner/v1.2.0
+  before_script:
+    - mkdir -p /tmp/litmiq
+    - for f in litmiq_scan.py scanner.py badge.py; do wget -q -O "/tmp/litmiq/$f" "$LITMIQ_SOURCE/$f"; done
+    - |
+      cd /tmp/litmiq && sha256sum -c - <<'EOF'
+      4857e189dbad9d1edb98fab820bf08866bb86729bad141a28c5e5b3b13f7aef3  litmiq_scan.py
+      01ce7c9cafa1df150032981a242c6e30928a481225a44226fd696905b482f625  scanner.py
+      7b7b0588416541f706f475d1ba0b733fe9b40bfc99d14e1b4daa072944a0a90c  badge.py
+      EOF
+    - cd "$CI_PROJECT_DIR"
+  script:
+    - |
+      set -- "$LITMIQ_PATH" --path-prefix "$LITMIQ_PATH" --threshold "$LITMIQ_THRESHOLD" --json-out litmiq-report.json --md-out litmiq-report.md --sarif-out litmiq-results.sarif --codequality-out gl-code-quality-report.json --gitlab-sast-out gl-sast-report.json
+      if [ "$LITMIQ_ALLOW_CRITICAL" = "true" ]; then set -- "$@" --allow-critical; fi
+      python3 /tmp/litmiq/litmiq_scan.py "$@"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - litmiq-report.json
+      - litmiq-report.md
+      - litmiq-results.sarif
+    reports:
+      codequality: gl-code-quality-report.json
+      sast: gl-sast-report.json
