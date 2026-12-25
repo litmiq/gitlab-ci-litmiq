@@ -1,0 +1,12 @@
+# Publishes the component to the GitLab CI/CD Catalog when a version tag is pushed to a GitLab copy of this repository.
+stages: [release]
+
+create-release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  script: echo "Releasing $CI_COMMIT_TAG"
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/
+  release:
+    tag_name: $CI_COMMIT_TAG
+    description: "Litmiq security scan $CI_COMMIT_TAG"
