@@ -1,0 +1,15 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  template:
+    runs-on: ubuntu-latest
+    container: python:3.12-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyyaml jsonschema
+      - run: python3 tests/run_template.py
